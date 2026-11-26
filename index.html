@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrenos por bloques · RutaLab</title>
+<style>
+:root{--bg:#eceff0;--ink:#0b161b;--mut:#26373e;--card:#fff;--line:#9fb0b5;--acc:#f0b400;--warn:#a52f00;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a1f;--ink:#ffffff;--mut:#dbe7ea;--card:#172429;--line:#5d7780;--warn:#ffa268}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:14px 16px 60px}
+h1{font-size:22px;margin:6px 0 2px}
+h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--mut);font-weight:600;margin:0 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:flex;flex-direction:column;font-size:14px;font-weight:600;color:var(--mut);gap:3px}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;min-width:0}
+button{font:inherit;font-weight:700;color:#111;background:var(--acc);border:0;border-radius:10px;padding:11px 16px;cursor:pointer}
+button.s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px}
+.k{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.k b{display:block;font-size:22px}
+.k span{font-size:13px;font-weight:600;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mut);text-align:left;border-bottom:1px solid var(--line);padding:5px 4px}
+td{padding:6px 4px;border-bottom:1px solid var(--line)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.note{font-size:14px;color:var(--mut);font-weight:600}
+.warn{color:var(--warn);font-weight:700}
+dl{margin:0}dt{font-weight:800;margin-top:8px}dd{margin:0 0 4px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--ink);font-size:11px;font-weight:600}
+.code{font:13px/1.35 ui-monospace,Consolas,monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Entrenos por bloques</h1>
+<p class="sub">Elige objetivo y duración (1 a 4 h), copia el código y pégalo en Garmin Connect. El Edge te lleva el entreno bloque a bloque.</p>
+
+<section>
+<h2>Tu perfil</h2>
+<div class="g">
+<label>FTP (W)<input id="ftp" value="250"></label>
+<label>FC umbral<input id="lt" value="168"></label>
+<label>FC reposo<input id="hr0" value="52"></label>
+<label>W′ anaeróbico (kJ, rango 10-40)<input id="wp" value="20"></label>
+<label>Temperatura (°C)<input id="tp" value="18"></label>
+<label>Humedad (%)<input id="rh" value="55"></label>
+<label>Sudoración (L/h)<input id="sw" placeholder="opcional"></label>
+<label>Pérdida de sal<select id="sl"><option value="0">Baja</option><option value="1" selected>Normal</option><option value="2">Alta (sal visible)</option></select></label>
+<label>Carbohidratos tolerados (g/h)<input id="ct" value="60"></label>
+</div>
+</section>
+
+<section>
+<h2>Entreno</h2>
+<div class="g">
+<label>Objetivo<select id="ty"></select></label>
+<label>Duración<select id="du"></select></label>
+</div>
+<p class="note" id="desc"></p>
+<p class="warn" id="wn"></p>
+</section>
+
+<div id="out"></div>
+<section><h2>Glosario</h2><dl id="glo"></dl></section>
+</main>
+<script>
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+const num=v=>{const x=parseFloat(String(v).replace(',','.'));return isNaN(x)?0:x};
+const DUR=[60,90,120,150,180,210,240];
+const COL={w:'#00D070',i:'#FFB000',s:'#FFD84D',r:'#55CCFF',c:'#00D070',o:'#FFB000',t:'#FF5050',u:'#FF5050',a:'#FF5050',p:'#FF7A00'};
+const KN={w:'Calentar',i:'Serie',s:'Continuo',r:'Recuperación',c:'Enfriar',o:'Over/Under',t:'Test',u:'Rampa',a:'All-out',p:'Sprint'};
+const mm=s=>{const m=Math.floor(s/60),x=s%60;return x?m+':'+String(x).padStart(2,'0'):m+' min'};
+const hm=s=>{const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?h+' h '+String(m).padStart(2,'0')+' min':m+' min'};
+const b=(k,s,a,bb,r)=>({k,s,a,b:bb==null?a:bb,r:r||0});
+const grp=(n,...bl)=>({rep:n,blocks:bl});
+const one=(...bl)=>({rep:1,blocks:bl});
+const Z2=s=>b('s',s,60,70);
+const REC=s=>b('r',s,45,55);
+
+/* ---------- catálogo ---------- */
+/* quality: (i)=índice de duración, n=repeticiones de series -> {items, nMax} ; las series se recortan si no caben */
+const rep=(n,work,rec)=>[grp(n,work,rec)];
+const spaced=(n,set,sep)=>{const o=[];for(let j=0;j<n;j++){o.push(...set);if(j<n-1)o.push(one(sep))}return o};
+const TYPES=[
+ {id:'z2',g:'Resistencia',name:'Resistencia Z2',nm:'Z2',d:'Base aeróbica continua en zona 2 (60-70 % FTP). Para sumar horas sin fatiga.',kind:'free',gen:(T)=>[one(b('w',600,50,70)),one(b('s',T-900,60,70)),one(b('c',300,45,55))]},
+ {id:'z2c',g:'Resistencia',name:'Z2 con cadencia alterna',nm:'Z2 CAD',d:'Zona 2 alternando 10 min a 85 rpm y 10 min a 100 rpm: economía de pedaleo.',kind:'free',gen:(T)=>{const r=Math.max(1,Math.floor((T-900)/1200));const rest=T-900-r*1200;const o=[one(b('w',600,50,70)),grp(r,b('s',600,60,70,85),b('s',600,60,70,100))];if(rest>=120)o.push(one(Z2(rest)));o.push(one(b('c',300,45,55)));return o}},
+ {id:'rec',g:'Resistencia',name:'Recuperación activa',nm:'RECUP',d:'Rodaje muy suave (45-55 %) para recuperar entre días duros.',kind:'free',gen:(T)=>[one(b('w',300,40,50)),one(b('s',T-600,45,55)),one(b('c',300,40,50))]},
+ {id:'tempo',g:'Calidad',name:'Tempo',nm:'TEMPO',d:'Series largas al 76-90 % FTP: resistencia muscular y ritmo de fondo.',len:[15,15,20,20,25,30,30],n:[2,3,3,4,4,4,5],q:(L,n)=>rep(n,b('i',L*60,76,90),REC(300))},
+ {id:'ss',g:'Calidad',name:'Sweet spot',nm:'SWEET SPOT',d:'88-94 % FTP: la zona de más rendimiento por fatiga para subir FTP.',len:[10,12,15,20,20,25,25],n:[2,3,3,3,4,4,5],q:(L,n)=>rep(n,b('i',L*60,88,94),REC(300))},
+ {id:'thr',g:'Calidad',name:'Umbral',nm:'UMBRAL',d:'Series al 100 % del FTP (±5 %) con 5 min de recuperación.',len:[8,10,12,15,15,20,20],n:[2,2,3,3,4,3,4],q:(L,n)=>rep(n,b('i',L*60,100),REC(300))},
+ {id:'vo2',g:'Calidad',name:'VO2max',nm:'VO2',d:'Series de 3-5 min al 112 % con recuperación igual: potencia aeróbica máxima.',len:[3,4,4,5,5,5,5],n:[5,5,6,6,7,8,8],q:(L,n)=>rep(n,b('i',L*60,112),REC(L*60))},
+ {id:'v3030',g:'Calidad',name:'VO2 30/30',nm:'VO2 30/30',d:'Bloques de 10 × (30 s al 130 % / 30 s suave) con 5 min entre bloques.',n:[2,3,3,4,4,5,5],q:(L,n)=>spaced(n,[grp(10,b('i',30,130),REC(30))],REC(300).s&&REC(300))},
+ {id:'ana',g:'Calidad',name:'Anaeróbico 1 min',nm:'ANAER 1min',d:'Bloques de 6 × (1 min al 140 % / 2 min suave): capacidad anaeróbica y W′.',n:[1,2,2,2,3,3,3],q:(L,n)=>spaced(n,[grp(6,b('i',60,140),REC(120))],REC(480))},
+ {id:'spr',g:'Calidad',name:'Sprints 15 s',nm:'SPRINTS',d:'6 sprints máximos de 15 s con 4 min de recuperación: potencia neuromuscular.',n:[1,1,2,2,2,3,3],q:(L,n)=>spaced(n,[grp(6,b('p',15,0),REC(225))],REC(300))},
+ {id:'frz',g:'Calidad',name:'Fuerza a baja cadencia',nm:'FUERZA',d:'Series de 6 min al 75-85 % a 55 rpm: fuerza específica en bici.',n:[3,4,5,6,6,7,8],q:(L,n)=>rep(n,b('i',360,75,85,55),b('r',240,45,55))},
+ {id:'ou',g:'Calidad',name:'Over-under',nm:'OVER-UNDER',d:'Bloques de 4 × (2 min al 95 % / 1 min al 105 %): aprender a aclarar lactato.',n:[1,2,2,3,3,4,4],q:(L,n)=>spaced(n,[grp(4,b('o',120,95),b('o',60,105))],REC(360))},
+ {id:'pir',g:'Calidad',name:'Pirámide',nm:'PIRAMIDE',d:'Esfuerzos crecientes y decrecientes del 100 al 115 % con recuperaciones.',n:[1,1,1,1,1,1,1],q:(L,n,i)=>i==0?[one(b('i',60,115),REC(60),b('i',120,110),REC(120),b('i',180,105),REC(150),b('i',240,100),REC(150),b('i',180,105),REC(120),b('i',120,110),REC(60),b('i',60,115))]:[one(b('i',120,110),REC(120),b('i',240,105),REC(240),b('i',360,100),REC(300),b('i',480,100),REC(300),b('i',360,100),REC(300),b('i',240,105),REC(240),b('i',120,110))]},
+ {id:'cli',g:'Calidad',name:'Subida larga a baja cadencia',nm:'SUBIDA',d:'Series de 10-30 min al 80-88 % a 65 rpm: fuerza-resistencia para puertos.',len:[10,15,20,25,30,30,30],n:[2,2,3,3,3,4,4],q:(L,n)=>rep(n,b('i',L*60,80,88,65),REC(300))},
+ {id:'fart',g:'Calidad',name:'Fartlek',nm:'FARTLEK',d:'Mezcla de esfuerzos de 30 s, 1 min y 3 min con recuperaciones cortas.',n:[0],q:(L,n,i,T)=>{const r=Math.max(1,Math.floor((T-900)*0.5/660));return[grp(r,b('i',60,110),b('r',120,55),b('i',180,95),b('r',120,55),b('i',30,130),b('r',150,55))]}},
+ /* tests: núcleo fijo (calentamiento + prueba) y relleno Z2 antes de enfriar */
+ {id:'tf20',g:'Tests',name:'Test FTP 20 min',nm:'TEST FTP20',d:'Calienta, 5 min fuertes para vaciar, 10 min suaves y 20 min a tope constante. FTP = 95 % de la media. El Edge lo calcula al terminar.',test:true,core:()=>[one(b('w',900,50,70)),one(b('i',300,105)),one(REC(600)),one(b('t',1200,0))]},
+ {id:'tf8',g:'Tests',name:'Test FTP 2 × 8 min',nm:'TEST FTP 2x8',d:'Dos esfuerzos máximos de 8 min con 10 min de descanso. FTP = 90 % de la media de cada uno.',test:true,core:()=>[one(b('w',900,50,70)),one(b('t',480,0)),one(REC(600)),one(b('t',480,0))]},
+ {id:'ramp',g:'Tests',name:'Test de rampa',nm:'RAMPA',d:'Sube del 40 al 160 % del FTP en 15 min. Pulsa LAP al reventar. FTP = 75 % del mejor minuto.',test:true,core:()=>[one(b('w',600,50,70)),one(b('u',900,40,160))]},
+ {id:'ao3',g:'Tests',name:'All-out 3 min (CP y W′)',nm:'ALL-OUT 3min',d:'3 min a tope desde el primer segundo. CP = media de los últimos 30 s; W′ = trabajo por encima de CP.',test:true,core:()=>[one(b('w',900,50,70)),grp(2,b('i',60,100),b('r',60,50)),one(REC(300)),one(b('a',180,0))]},
+ {id:'cp312',g:'Tests',name:'CP 3 + 12 min',nm:'CP 3-12',d:'Un esfuerzo máximo de 3 min y otro de 12 min con 30 min de descanso. El Edge calcula CP y W′ con los dos.',test:true,core:()=>[one(b('w',900,50,70)),grp(2,b('i',60,100),b('r',60,50)),one(REC(300)),one(b('t',180,0)),one(REC(1800)),one(b('t',720,0))]},
+ {id:'map5',g:'Tests',name:'Test 5 min (MAP)',nm:'MAP 5min',d:'5 min máximos: potencia aeróbica máxima (se muestra media y mejor minuto).',test:true,core:()=>[one(b('w',900,50,70)),grp(2,b('i',60,100),b('r',60,50)),one(REC(300)),one(b('t',300,0))]},
+ {id:'t1',g:'Tests',name:'Test 1 min (×3)',nm:'POT 1min',d:'Tres esfuerzos máximos de 1 min con 5 min de recuperación: potencia anaeróbica.',test:true,core:()=>[one(b('w',900,50,70)),grp(2,b('i',60,100),b('r',60,50)),one(REC(300)),grp(3,b('t',60,0),REC(300))]},
+ {id:'ts',g:'Tests',name:'Test sprint 15 s (×4)',nm:'SPRINT15',d:'Cuatro sprints máximos de 15 s con 5 min de recuperación: pico de potencia.',test:true,core:()=>[one(b('w',900,50,70)),grp(2,b('i',60,100),b('r',60,50)),one(REC(300)),grp(4,b('p',15,0),REC(285))]}
+];
+
+/* ---------- beneficios (qué mejora cada entreno) ---------- */
+const BEN={
+ z2:'Mejora la base aeróbica: más mitocondrias, más capilares y mejor uso de la grasa como combustible. Te permite aguantar más horas con menos fatiga.',
+ z2c:'Lo mismo que el Z2 y además trabajas la economía de pedaleo: pedalear con soltura tanto a cadencia baja como alta.',
+ rec:'Acelera la recuperación entre días duros: mueve sangre por las piernas sin sumar fatiga.',
+ tempo:'Mejora la resistencia muscular y tu ritmo de fondo: aguantar mucho tiempo a un ritmo "cómodamente duro". Muy útil para salidas largas y marchas.',
+ ss:'Sube el FTP con poca fatiga acumulada. Es la zona con mejor relación mejora/cansancio: ideal si entrenas varios días por semana.',
+ thr:'Sube directamente el FTP: aprendes a sostener la potencia más alta que tu cuerpo gestiona sin acumular lactato.',
+ vo2:'Aumenta tu techo aeróbico (VO2max): más potencia en esfuerzos de 3 a 8 min, subidas duras y ataques sostenidos.',
+ v3030:'Acumulas mucho tiempo cerca del VO2max con menos sufrimiento que en series largas. Mejora la potencia aeróbica y la recuperación entre esfuerzos.',
+ ana:'Mejora la capacidad anaeróbica y amplía tu W′: la reserva para ataques, repechos cortos y finales explosivos.',
+ spr:'Potencia máxima y velocidad de pedaleo (sistema neuromuscular). Útil para sprints, arrancadas y cambios de ritmo.',
+ frz:'Fuerza específica en la bici: reclutas más fibras musculares a baja cadencia. Ayuda en rampas y subidas largas.',
+ ou:'Aprendes a recuperar mientras sigues rodando fuerte: mejora cómo el cuerpo gestiona y aclara el lactato. Muy útil en grupa y en subidas con cambios de ritmo.',
+ pir:'Trabaja varias intensidades en una sola sesión: potencia, resistencia a la fatiga y control del ritmo.',
+ cli:'Fuerza-resistencia para puertos largos: sostener una carga alta a cadencia baja con la postura de subida.',
+ fart:'Variedad y ritmo libre: mejora los cambios de ritmo y la capacidad de recuperarte pedaleando. Muy llevadero mentalmente.',
+ tf20:'Te da tu FTP actual para ajustar todas las zonas. Repítelo cada 6-8 semanas para ver cuánto has mejorado.',
+ tf8:'Estima el FTP con menos desgaste que el de 20 min. Dos intentos dan un resultado más fiable.',
+ ramp:'Estima el FTP en pocos minutos y sin tener que dosificar el ritmo. Ideal si es tu primer test.',
+ ao3:'Te da tu CP (potencia crítica) y tu W′ (reserva anaeróbica) con un solo esfuerzo. Con ellos el W′ BAL del Edge es mucho más preciso.',
+ cp312:'Calcula CP y W′ con dos esfuerzos: es el método más fiable de los que tienes aquí, pero exige descansar bien entre los dos.',
+ map5:'Mide tu potencia aeróbica máxima: el techo de lo que aguantas en 5 min. Sirve para fijar las series de VO2max.',
+ t1:'Mide tu potencia anaeróbica de 1 min: la que usas en ataques y repechos cortos.',
+ ts:'Mide tu pico de potencia en sprint (15 s). Compáralo con el de otras semanas para ver si ganas explosividad.'
+};
+const GLO=[
+ ['FTP','Potencia umbral funcional: la potencia más alta que puedes mantener cerca de 1 hora. Con ella se calculan todas las zonas.'],
+ ['CP','Potencia crítica: la potencia sostenible sin vaciar tu reserva anaeróbica. Muy parecida al FTP, algo superior.'],
+ ['W′','Reserva de trabajo por encima del CP (en kJ). Cuando llega a 0 no puedes seguir a ese ritmo. Valores normales: 10-40 kJ.'],
+ ['W′ BAL','Cuánta reserva W′ te queda en directo (en %). Baja cuando vas por encima del CP y se rellena al aflojar.'],
+ ['MAP','Potencia aeróbica máxima: la mejor media que aguantas unos 5 min. Referencia para las series de VO2max.'],
+ ['VO2max','Capacidad máxima del cuerpo para usar oxígeno. Se entrena con esfuerzos de 3 a 8 min muy fuertes.'],
+ ['NP','Potencia normalizada: la media "ajustada" por la dureza real de los cambios de ritmo. Es más fiel que la media simple.'],
+ ['IF','Factor de intensidad: NP dividido por FTP. 0,70 es un día de base; 1,00 es una hora al umbral.'],
+ ['TSS','Puntos de estrés del entreno. 100 puntos equivalen a 1 hora al FTP. Sirve para medir la carga y la recuperación.'],
+ ['kJ','Kilojulios de trabajo mecánico. Son casi las kcal que quemas: 1 kJ ≈ 1 kcal.'],
+ ['Z2','Zona 2: esfuerzo suave y conversable, del 60 al 70 % del FTP. Es la base de resistencia.'],
+ ['Tempo','Del 76 al 90 % del FTP: ritmo sostenido de fondo, algo incómodo pero controlable.'],
+ ['Sweet spot','Del 88 al 94 % del FTP: la zona con mejor relación mejora/fatiga para subir el FTP.'],
+ ['Over/Under','Alternar un poco por debajo (95 %) y un poco por encima (105 %) del umbral sin parar.'],
+ ['All-out','Esfuerzo máximo desde el primer segundo hasta el final.'],
+ ['Serie','Un esfuerzo de calidad dentro del entreno. Se numera, por ejemplo "SERIE 3/6".'],
+ ['Recup','Recuperación entre series: pedalear suave (45-55 % del FTP).'],
+ ['RPM','Cadencia: pedaladas por minuto.'],
+ ['FC umbral','Tu frecuencia cardiaca a la intensidad del FTP. El Edge la usa para calcular tu FC objetivo en cada bloque.'],
+ ['FC reposo','Tus pulsaciones en reposo. Se usan para ajustar la FC objetivo.'],
+ ['g/h','Gramos de carbohidrato por hora. El Edge te avisa cuándo comer según el esfuerzo real.'],
+ ['LAP','Botón del Edge: en el entreno por bloques salta al siguiente bloque.'],
+ ['SUBE / BAJA','Aviso del Edge cuando llevas 15 s fuera del rango de vatios del bloque.']
+];
+/* ---------- generación ---------- */
+const itemDur=it=>it.rep*it.blocks.reduce((a,x)=>a+x.s,0);
+const itemsDur=a=>a.reduce((s,x)=>s+itemDur(x),0);
+const expCount=a=>a.reduce((s,x)=>s+x.rep*x.blocks.length,0);
+
+function generate(ty,di){
+  const dur=DUR[di],T=dur*60;let note='';
+  if(ty.kind==='free')return{items:ty.gen(T),T,note};
+  if(ty.test){
+    const core=ty.core(),cd=itemsDur(core)+300;
+    let TT=T;if(cd>T){TT=Math.ceil(cd/1800)*1800;note='Este test necesita al menos '+hm(cd)+': se ha ampliado a '+hm(TT)+'.'}
+    const fill=TT-cd,o=core.slice();
+    if(fill>=120)o.push(one(Z2(fill)));
+    o.push(one(b('c',300,45,55)));
+    return{items:o,T:TT,note};
+  }
+  /* series de calidad recortadas hasta que caben */
+  const L=ty.len?ty.len[di]:0;let n=ty.n[di],q;
+  const build=()=>ty.q(L,n,di,T);
+  q=build();
+  while(n>1&&(600+300+itemsDur(q)>T||expCount(q)>100)){n--;q=build()}
+  const fill=T-900-itemsDur(q);let pre=Math.round(fill*0.4/300)*300;if(fill-pre<0)pre=0;if(pre<300)pre=0;
+  const post=fill-pre;
+  const o=[one(b('w',600,50,70))];
+  if(pre>=120)o.push(one(Z2(pre)));
+  o.push(...q);
+  if(post>=120)o.push(one(Z2(post)));
+  o.push(one(b('c',300,45,55)));
+  if(n<(ty.n[di]||0))note='Se han recortado las series a '+n+' para que quepan en '+hm(T)+'.';
+  return{items:o,T,note};
+}
+
+/* ---------- código para el Edge ---------- */
+const tok=x=>x.k+x.s+':'+x.a+(x.b!==x.a?'-'+x.b:'')+(x.r?'@'+x.r:'');
+function itemsCode(items){
+  return items.map(it=>{
+    const t=it.blocks.map(tok);
+    if(it.rep>1){t[0]=it.rep+'('+t[0];t[t.length-1]+=')'}
+    return t.join(',');
+  }).join(',');
+}
+const expand=items=>{const o=[];items.forEach(it=>{for(let r=0;r<it.rep;r++)it.blocks.forEach(x=>o.push(x))});return o};
+
+function profile(){return{ftp:num($('#ftp').value)||250,lt:num($('#lt').value),hr0:num($('#hr0').value),wp:num($('#wp').value),tp:num($('#tp').value),rh:num($('#rh').value),sw:num($('#sw').value),sl:+$('#sl').value,ct:num($('#ct').value)||60}}
+
+function freePct(x){if(x.a>0)return(x.a+x.b)/2;return x.k==='t'?(x.s>=1100?100:x.s>=420?105:112):x.k==='a'?130:x.k==='p'?200:100}
+function stats(items,P){
+  const ex=expand(items);const pw=[];
+  ex.forEach(x=>{for(let t=0;t<x.s;t++){let p=x.k==='u'?x.a+(x.b-x.a)*t/x.s:freePct(x);pw.push(p/100*P.ftp)}});
+  const N=pw.length;let sum=0;pw.forEach(v=>sum+=v);
+  let acc=0,q=0;const win=[];let ws=0;
+  pw.forEach(v=>{win.push(v);ws+=v;if(win.length>30)ws-=win.shift();const a=ws/win.length;acc+=Math.pow(a,4);q++});
+  const np=Math.pow(acc/q,.25),IF=np/P.ftp;
+  return{np,IF,tss:N/3600*IF*IF*100,kj:sum/1000,N};
+}
+
+/* ---------- nutrición (misma lógica que el campo del Edge) ---------- */
+const gkj=IF=>IF<.55?.05:IF<.75?.08:IF<.9?.09:.1;
+const choI=(P,IF,t)=>t<=.75?0:P*3.6*gkj(IF)*Math.min(1,.6+.4*(t-.75)/1.25);
+function nutri(st,T,P){
+  const Th=T/3600,Pm=st.kj*1000/T;
+  const ch=Math.min(choI(Pm,st.IF,(Th+.75)/2),P.ct);
+  const chTot=Math.round(ch*Math.max(0,Th-.75));
+  let sweat=P.sw>0?P.sw:Math.max(.3,Math.min(2.5,(.4+(Pm*3.6-300)*.0011)*(1+Math.max(0,P.tp-15)*.04)*(P.tp>20?1+Math.max(0,P.rh-50)*.004:1)));
+  const ml=Math.round(Math.max(.15,Math.min(1,sweat*.7))*1000/10)*10;
+  const na=Th>1?Math.max(200,Math.min(1000,Math.round(sweat*[600,950,1400][P.sl]*.5/50)*50)):0;
+  return{chH:Math.round(ch),chTot,ml,mlTot:Math.round(ml*Th/10)*10,na,naTot:Math.round(na*Math.max(0,Th-1)/50)*50};
+}
+
+/* ---------- dibujo ---------- */
+function chart(items,T){
+  const ex=expand(items),W=800,H=170,pad=26;let x=0;let s='';
+  const sx=(W-pad)/T,sy=v=>H-20-Math.min(v,165)/165*(H-34);
+  [50,100,150].forEach(v=>{s+='<line x1="'+pad+'" x2="'+W+'" y1="'+sy(v)+'" y2="'+sy(v)+'" stroke="currentColor" opacity=".25"/><text x="0" y="'+(sy(v)+4)+'">'+v+'</text>'});
+  ex.forEach(e=>{
+    const x0=pad+x*sx,x1=pad+(x+e.s)*sx,w=Math.max(.6,x1-x0),c=COL[e.k];
+    if(e.k==='u'){s+='<polygon points="'+x0+','+sy(0)+' '+x0+','+sy(e.a)+' '+x1+','+sy(e.b)+' '+x1+','+sy(0)+'" fill="'+c+'"/>'}
+    else{const p=e.a>0?(e.a+e.b)/2:freePct(e);s+='<rect x="'+x0+'" y="'+sy(p)+'" width="'+w+'" height="'+(sy(0)-sy(p))+'" fill="'+c+'"/>'}
+    x+=e.s;
+  });
+  for(let h=0;h*3600<=T;h++){const xx=pad+h*3600*sx;s+='<text x="'+xx+'" y="'+(H-4)+'" text-anchor="middle">'+h+' h</text>'}
+  return'<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Perfil del entreno">'+s+'</svg>';
+}
+
+function tgtText(x){if(x.a<=0)return x.k==='t'||x.k==='a'?'a tope':x.k==='p'?'sprint':'libre';if(x.k==='u')return x.a+'→'+x.b+' %';return x.a===x.b?x.a+' %':x.a+'-'+x.b+' %'}
+function wText(x,P){if(x.a<=0)return'—';if(x.k==='u')return Math.round(x.a*P.ftp/100)+'→'+Math.round(x.b*P.ftp/100)+' W';if(x.a===x.b)return Math.round(x.a*P.ftp/100)+' W';return Math.round(x.a*P.ftp/100)+'-'+Math.round(x.b*P.ftp/100)+' W'}
+
+let CUR=null;
+function render(){
+  const ty=TYPES.find(t=>t.id===$('#ty').value),di=+$('#du').value,P=profile();
+  $('#desc').innerHTML='<b>Cómo se hace:</b> '+ty.d+'<br><b>Qué mejora:</b> '+(BEN[ty.id]||'');
+  const g=generate(ty,di);CUR={ty,g,P};
+  $('#wn').textContent=g.note;
+  const st=stats(g.items,P),nu=nutri(st,g.T,P);
+  const name=(ty.nm+' '+(g.T%3600?hm(g.T).replace(' h ','h').replace(' min','m'):(g.T/3600)+'h')).replace(/[;,]/g,'');
+  const fields=['RL2',Math.round(P.ftp),Math.round(st.np),Math.round(P.lt)||0,0,'n',g.T,15,150,20,20,Math.round(P.tp),P.sw>0?Math.round(P.sw*100)/100:0,P.sl,Math.round(P.ct),Math.round(P.rh),Math.round(P.hr0)||0,Math.round((P.wp||20)*1000),name,itemsCode(g.items)];
+  const code=fields.join(';');
+  CUR.code=code;CUR.name=name;
+  const parts=[];for(let p=0;p<code.length;p+=250)parts.push(code.slice(p,p+250));
+  let h='<section><h2>'+name+'</h2><div class="kp">'
+   +[[hm(g.T),'Duración'],[Math.round(st.np)+' W','NP estimada'],[st.IF.toFixed(2),'IF'],[Math.round(st.tss),'TSS'],[Math.round(st.kj),'kJ'],[expCount(g.items),'Bloques']].map(a=>'<div class="k"><b>'+a[0]+'</b><span>'+a[1]+'</span></div>').join('')
+   +'</div>'+chart(g.items,g.T)+'</section>';
+  h+='<section><h2>Bloques</h2><table><tr><th>Bloque</th><th>Tiempo</th><th>Objetivo</th><th>Vatios</th><th>RPM</th></tr>';
+  g.items.forEach(it=>{
+    if(it.rep>1)h+='<tr><td colspan="5"><b>'+it.rep+' ×</b></td></tr>';
+    it.blocks.forEach(x=>{h+='<tr><td><span class="dot" style="background:'+COL[x.k]+'"></span>'+KN[x.k]+(x.k==='o'?(x.a>=100?' (over)':' (under)'):'')+'</td><td>'+mm(x.s)+'</td><td>'+tgtText(x)+'</td><td>'+wText(x,P)+'</td><td>'+(x.r||'')+'</td></tr>'});
+  });
+  h+='</table></section>';
+  h+='<section><h2>Nutrición e hidratación</h2><div class="kp">'
+   +[[nu.chH+' g/h','Carbohidrato'],[nu.chTot+' g','Total salida'],[nu.ml+' ml/h','Líquido'],[nu.mlTot+' ml','Total líquido'],[nu.na?nu.na+' mg/h':'—','Sodio']].map(a=>'<div class="k"><b>'+a[0]+'</b><span>'+a[1]+'</span></div>').join('')
+   +'</div><p class="note">El Edge ajusta comer y beber en directo (esfuerzo y temperatura). En series duras retrasa los avisos hasta la recuperación.</p></section>';
+  h+='<section><h2>Pasar al Edge</h2><p class="note">En Garmin Connect, ajustes del campo RutaLab: pega el código en <b>Ajustes RutaLab</b>'+(parts.length>1?' y las continuaciones en <b>continuación 2</b>'+(parts.length>2?' y <b>continuación 3</b>':''):'')+'. En el Edge, pantalla de datos con el campo RutaLab. Botón LAP = pasar al siguiente bloque.</p>';
+  parts.forEach((p,i)=>{h+='<div class="code" id="cd'+i+'">'+p+'</div><div class="row"><button data-p="'+i+'">Copiar '+(parts.length>1?'parte '+(i+1)+'/'+parts.length:'código')+'</button></div>'});
+  h+='<p class="note">'+code.length+' caracteres'+(parts.length>1?' en '+parts.length+' partes (cada parte cabe en un ajuste)':'')+'.</p></section>';
+  $('#out').innerHTML=h;CUR.parts=parts;
+  document.querySelectorAll('button[data-p]').forEach(bt=>bt.onclick=()=>{
+    const t=parts[+bt.dataset.p];const ok=()=>{const o=bt.textContent;bt.textContent='Copiado';setTimeout(()=>bt.textContent=o,1400)};
+    try{navigator.clipboard.writeText(t).then(ok,()=>{})}catch(e){}
+  });
+  save();
+}
+
+/* ---------- perfil guardado ---------- */
+const IDS=['ftp','lt','hr0','wp','tp','rh','sw','sl','ct'];
+function save(){try{const o={};IDS.forEach(i=>o[i]=$('#'+i).value);localStorage.setItem('entrenos',JSON.stringify(o))}catch(e){}}
+function load(){
+  let o={};
+  try{o=JSON.parse(localStorage.getItem('entrenos')||'null')||{}}catch(e){}
+  if(!Object.keys(o).length){try{const r=JSON.parse(localStorage.getItem('rutalab')||'{}');const m={sl:{bajo:'0',normal:'1',alto:'2'}};IDS.forEach(i=>{if(r[i]!=null&&r[i]!=='')o[i]=m[i]?m[i][r[i]]:r[i]})}catch(e){}}
+  IDS.forEach(i=>{if(o[i]!=null&&o[i]!==''&&$('#'+i))$('#'+i).value=o[i]});
+}
+
+/* ---------- arranque ---------- */
+(function(){
+  let g='';
+  const sel=$('#ty');
+  ['Resistencia','Calidad','Tests'].forEach(gr=>{g+='<optgroup label="'+gr+'">'+TYPES.filter(t=>t.g===gr).map(t=>'<option value="'+t.id+'">'+t.name+'</option>').join('')+'</optgroup>'});
+  sel.innerHTML=g;
+  $('#du').innerHTML=DUR.map((d,i)=>'<option value="'+i+'"'+(i===2?' selected':'')+'>'+hm(d*60)+'</option>').join('');
+  $('#glo').innerHTML=GLO.map(g=>'<dt>'+g[0]+'</dt><dd>'+g[1]+'</dd>').join('');
+  load();
+  ['#ty','#du',...IDS.map(i=>'#'+i)].forEach(s=>{$(s).addEventListener('input',render);$(s).addEventListener('change',render)});
+  render();
+})();
+</script>
+</body>
+</html>
