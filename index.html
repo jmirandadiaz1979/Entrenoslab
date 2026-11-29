@@ -47,7 +47,7 @@ svg text{fill:var(--ink);font-size:11px;font-weight:600}
 <label>FTP (W)<input id="ftp" value="250"></label>
 <label>FC umbral<input id="lt" value="168"></label>
 <label>FC reposo<input id="hr0" value="52"></label>
-<label>W′ anaeróbico (kJ, rango 10-40)<input id="wp" value="20"></label>
+<label>W′ anaeróbico (kJ: 10 principiante, 40 élite)<input id="wp" value="20"></label>
 <label>Temperatura (°C)<input id="tp" value="18"></label>
 <label>Humedad (%)<input id="rh" value="55"></label>
 <label>Sudoración (L/h)<input id="sw" placeholder="opcional"></label>
@@ -144,7 +144,7 @@ const BEN={
 const GLO=[
  ['FTP','Potencia umbral funcional: la potencia más alta que puedes mantener cerca de 1 hora. Con ella se calculan todas las zonas.'],
  ['CP','Potencia crítica: la potencia sostenible sin vaciar tu reserva anaeróbica. Muy parecida al FTP, algo superior.'],
- ['W′','Reserva de trabajo por encima del CP (en kJ). Cuando llega a 0 no puedes seguir a ese ritmo. Valores normales: 10-40 kJ.'],
+ ['W′','Reserva de trabajo por encima del CP (en kJ). Cuando llega a 0 no puedes seguir a ese ritmo. Rango: 10 kJ = principiante, 40 kJ = élite.'],
  ['W′ BAL','Cuánta reserva W′ te queda en directo (en %). Baja cuando vas por encima del CP y se rellena al aflojar.'],
  ['MAP','Potencia aeróbica máxima: la mejor media que aguantas unos 5 min. Referencia para las series de VO2max.'],
  ['VO2max','Capacidad máxima del cuerpo para usar oxígeno. Se entrena con esfuerzos de 3 a 8 min muy fuertes.'],
